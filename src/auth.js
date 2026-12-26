@@ -21,27 +21,25 @@ export async function verifyPassword(password, stored) {
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-export function createSession(db, userId, { remember = true } = {}) {
+// Sessions are stored in MongoDB; a TTL index on expires_at removes expired ones.
+export async function createSession(db, userId, { remember = true } = {}) {
   const token = crypto.randomBytes(32).toString('base64url');
   // Without "Rester connecté": browser-session cookie, and at most 12 hours server-side.
   const ttl = remember ? SESSION_DAYS * 86400000 : 12 * 3600000;
-  const expires = Date.now() + ttl;
-  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
-  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), userId, expires);
+  await db.collection('sessions').insertOne({ _id: sha256(token), user_id: userId, expires_at: new Date(Date.now() + ttl) });
   return { token, maxAge: remember ? ttl : undefined };
 }
 
-export function destroySession(db, token) {
-  if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+export async function destroySession(db, token) {
+  if (token) await db.collection('sessions').deleteOne({ _id: sha256(token) });
 }
 
-export function userFromToken(db, token) {
+export async function userFromToken(db, token) {
   if (!token) return null;
-  const row = db.prepare(
-    `SELECT u.id, u.email, u.name, u.demo_data FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > ?`
-  ).get(sha256(token), Date.now());
-  return row || null;
+  const s = await db.collection('sessions').findOne({ _id: sha256(token), expires_at: { $gt: new Date() } });
+  if (!s) return null;
+  const u = await db.collection('users').findOne({ _id: s.user_id }, { projection: { email: 1, name: 1, demo_data: 1 } });
+  return u ? { id: u._id, email: u.email, name: u.name, demo_data: u.demo_data || 0 } : null;
 }
 
 export function parseCookies(header = '') {

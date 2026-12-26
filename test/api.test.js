@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDb } from '../src/db.js';
+import { startStore } from './helpers.js';
 import { createApp } from '../src/app.js';
 import { computeInvoice, buildDeadlines, todayISO, addMonths } from '../src/calc.js';
 
@@ -19,12 +19,14 @@ async function api(method, url, body, { raw = false, headers = {} } = {}) {
   return { status: res.status, data };
 }
 
+let mongo;
 before(async () => {
-  const app = createApp(openDb(':memory:'));
+  mongo = await startStore();
+  const app = createApp(mongo.store);
   await new Promise((r) => { server = app.listen(0, '127.0.0.1', r); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
+after(async () => { server.close(); await mongo.stop(); });
 
 test('computeInvoice rounds per line and adds AIB on HT', () => {
   const r = computeInvoice([

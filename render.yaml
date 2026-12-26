@@ -1,7 +1,6 @@
 # Blueprint Render — https://render.com/docs/blueprint-spec
-# Formule GRATUITE (démonstration) : pas de disque permanent. La base SQLite
-# est recréée à chaque redémarrage ; un compte de démonstration est alors
-# recréé automatiquement si DEMO_EMAIL et DEMO_PASSWORD sont renseignés.
+# Base de données : MongoDB Atlas (MONGODB_URI). Les données sont conservées
+# même avec la formule gratuite de Render, car elles ne sont plus sur le serveur.
 services:
   - type: web
     name: ydymef
@@ -16,10 +15,18 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: NODE_ENV
+        value: production
       - key: SECURE_COOKIES
         value: "true"
       - key: TRUST_PROXY
         value: "1"
+      # Chaîne de connexion MongoDB Atlas (mongodb+srv://…) : saisie dans le tableau de bord Render.
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: ydymef
+      # Phase de présentation : données de démonstration pour chaque nouveau compte.
       - key: DEMO_ON_SIGNUP
         value: "true"
       - key: DEMO_EMAIL

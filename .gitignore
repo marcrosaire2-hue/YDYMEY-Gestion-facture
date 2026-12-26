@@ -1,11 +1,16 @@
 node_modules/
-# Données réelles, sauvegardes et accès démo : jamais publiés
+# Données réelles (MongoDB local, ancienne base SQLite), sauvegardes et accès démo : jamais publiés
 data/
 *.db
 *.db-wal
 *.db-shm
+# Secrets (chaîne de connexion MongoDB Atlas…)
 .env
+# Caches locaux (npm, binaires et données temporaires de MongoDB)
+.cache/
 .claude/
 .check.txt
+.ck.cookies
 .demo/
+.rtest/
 .seedtest.db*

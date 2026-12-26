@@ -1,7 +1,7 @@
 // Recette fonctionnelle : chaque bloc vérifie une fonctionnalité demandée.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDb } from '../src/db.js';
+import { startStore } from './helpers.js';
 import { createApp } from '../src/app.js';
 import { todayISO, addDays, addMonths } from '../src/calc.js';
 
@@ -24,12 +24,14 @@ async function api(method, url, body, { raw = false } = {}) {
 }
 const line = (description, qty, unit_price, tva_rate = 18) => ({ description, qty, unit_price, tva_rate });
 
+let mongo;
 before(async () => {
-  const app = createApp(openDb(':memory:'));
+  mongo = await startStore();
+  const app = createApp(mongo.store);
   await new Promise((r) => { server = app.listen(0, '127.0.0.1', r); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
+after(async () => { server.close(); await mongo.stop(); });
 
 let clientId, otherClientId;
 
@@ -193,7 +195,8 @@ test('10. Exports CSV et sauvegarde', async () => {
 });
 
 test('11. Mode présentation : données de démo à l’inscription, puis effacement', async () => {
-  const app2 = createApp(openDb(':memory:'), { demoOnSignup: true });
+  const mongo2 = await startStore();
+  const app2 = createApp(mongo2.store, { demoOnSignup: true });
   const srv = await new Promise((r) => { const s = app2.listen(0, '127.0.0.1', () => r(s)); });
   const b2 = `http://127.0.0.1:${srv.address().port}`;
   let ck = '';
@@ -223,5 +226,5 @@ test('11. Mode présentation : données de démo à l’inscription, puis efface
     assert.equal((await call('GET', '/api/auth/me')).data.user.demo_data, 0);
     r = await call('POST', '/api/invoices', { client_id: (await call('POST', '/api/clients', { name: 'Vrai client' })).data.id, issue_date: today, lines: [line('Vraie prestation', 1, 1000)], issue: true });
     assert.equal(r.data.number, `FAC-${year}-0001`, 'la numérotation repart à 1');
-  } finally { srv.close(); }
+  } finally { srv.close(); await mongo2.stop(); }
 });

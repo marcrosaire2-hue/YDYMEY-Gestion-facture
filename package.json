@@ -8,7 +8,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test test/",
-    "demo": "node scripts/seed-demo.js"
+    "demo": "node scripts/seed-demo.js",
+    "migrate": "node scripts/migrate-sqlite-to-mongo.js"
   },
   "engines": {
     "node": ">=22.13"
@@ -16,6 +17,10 @@
   "license": "UNLICENSED",
   "private": true,
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "mongodb": "^6.22.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.4.3"
   }
 }

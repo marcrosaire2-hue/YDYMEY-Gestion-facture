@@ -6,6 +6,7 @@ YDYMEY-Gestion-facture.
 
 ## Fonctionnalités
 
+- **Back-end réel** : serveur Node.js/Express et base **MongoDB** (Atlas en ligne, MongoDB local en développement).
 - **Comptes utilisateurs** : inscription et connexion par e-mail et mot de passe. Chaque compte ne voit que ses propres données.
 - **Clients** : création, modification, recherche, IFU, total facturé.
 - **Factures**
@@ -28,43 +29,63 @@ YDYMEY-Gestion-facture.
 
 ## Démarrer
 
-Il faut **Node.js 22.13 ou plus récent**. La base de données SQLite est intégrée à Node : il n’y a rien d’autre à installer.
+Il faut **Node.js 22.13 ou plus récent**. La base de données est **MongoDB**.
 
 ```bash
 npm install
+cp .env.example .env      # puis collez votre chaîne MongoDB Atlas dans MONGODB_URI
 npm start
 ```
 
 Ouvrez ensuite http://localhost:3000 et créez votre compte.
 
-Les données sont enregistrées dans `data/fiscal-benin.db`. **Sauvegardez ce fichier**, ou utilisez l’export JSON.
+- **Avec `MONGODB_URI`** (MongoDB Atlas) : l’application se connecte à cette base.
+- **Sans `MONGODB_URI`** (développement local) : un serveur MongoDB local est lancé automatiquement, avec ses données dans `data/mongo` (conservées d’un démarrage à l’autre).
+- **Reprendre l’ancienne base SQLite** (`data/fiscal-benin.db`) : `npm run migrate` (ajoutez `-- --force` pour remplacer une base MongoDB déjà remplie).
+
+Pensez à des sauvegardes (Atlas en propose ; l’application offre aussi un export JSON).
 
 ### Variables d’environnement
 
 | Variable | Par défaut | Rôle |
 |---|---|---|
+| `MONGODB_URI` | *(vide)* | Chaîne de connexion MongoDB (`mongodb+srv://…` pour Atlas). Obligatoire en production |
+| `MONGODB_DB` | `ydymef` | Nom de la base MongoDB |
 | `PORT` | `3000` | Port HTTP |
-| `HOST` | `127.0.0.1` | Adresse d’écoute (`0.0.0.0` pour l’ouvrir au réseau) |
-| `DB_FILE` | `data/fiscal-benin.db` | Chemin de la base |
+| `HOST` | `127.0.0.1` | Adresse d’écoute (`0.0.0.0` pour l’ouvrir au réseau ; automatique sur Render) |
 | `ALLOW_SIGNUP` | `true` | Mettre `false` pour fermer les inscriptions après avoir créé vos comptes |
 | `SECURE_COOKIES` | `false` | Mettre `true` en production derrière HTTPS |
+| `TRUST_PROXY` | `loopback` | `1` derrière un proxy HTTPS (Render) |
 | `DEMO_ON_SIGNUP` | `true` | Phase de présentation : chaque nouveau compte reçoit des données de démonstration. Mettre `false` pour les vrais comptes. Dans l’application, *Paramètres → Données* efface ces données pour passer aux vraies factures. |
+| `DEMO_EMAIL` / `DEMO_PASSWORD` | *(vides)* | Si renseignés, ce compte de démonstration est créé au démarrage s’il n’existe pas |
 
-## Hébergement de démonstration sur Render (gratuit)
+### Modèle de données MongoDB
 
-Le fichier `render.yaml` décrit le service. Sur [Render](https://render.com) : **New → Blueprint**, choisir ce dépôt, puis saisir `DEMO_PASSWORD` quand Render le demande.
+| Collection | Contenu |
+|---|---|
+| `users` | comptes (mot de passe haché scrypt) et paramètres de l’entreprise |
+| `sessions` | sessions de connexion (supprimées automatiquement à expiration, index TTL) |
+| `clients` | clients de chaque compte |
+| `invoices` | factures, avec leurs lignes et leurs paiements intégrés |
+| `obligations`, `declarations` | obligations fiscales et déclarations déposées |
+| `numbering`, `sequences` | numérotation continue des factures et identifiants |
 
-- Formule gratuite : le service s’endort après 15 minutes sans visite (environ 1 minute pour se réveiller) et **la base est effacée à chaque redémarrage**. Ne pas y saisir de vraies données.
-- Au démarrage, le compte `DEMO_EMAIL` est recréé avec `DEMO_PASSWORD`, rempli de données de démonstration.
-- Pour conserver les données : passer l’instance en formule payante, ajouter un disque permanent monté sur `/var/data` et définir `DB_FILE=/var/data/fiscal-benin.db`.
+La numérotation, l’inscription et le verrouillage des factures déclarées passent par des **transactions** MongoDB.
 
-## Mise en ligne (production)
+## Hébergement sur Render + MongoDB Atlas
 
-1. Un petit serveur Linux (VPS) avec Node.js 22 ou plus.
-2. `npm install --omit=dev`, puis lancement avec un gestionnaire de processus (systemd ou pm2) :
-   `HOST=127.0.0.1 PORT=3000 SECURE_COOKIES=true ALLOW_SIGNUP=false node server.js`
-3. Un reverse proxy **HTTPS** devant (Caddy ou Nginx + Let’s Encrypt) qui renvoie vers `127.0.0.1:3000`.
-4. Une sauvegarde quotidienne du fichier `data/fiscal-benin.db`.
+Le fichier `render.yaml` décrit le service. Sur [Render](https://render.com) : **New → Blueprint**, choisir ce dépôt, puis saisir `MONGODB_URI` (chaîne Atlas) et `DEMO_PASSWORD` quand Render le demande.
+
+- Les données sont dans MongoDB Atlas : elles **restent** même quand le service gratuit de Render s’endort ou redémarre.
+- Formule gratuite de Render : le service s’endort après 15 minutes sans visite (environ 1 minute pour se réveiller).
+- Dans Atlas → *Network Access*, autorisez l’accès depuis Render (`0.0.0.0/0`, protégé par l’utilisateur et le mot de passe de la base).
+
+## Mise en ligne (autre serveur)
+
+1. Un serveur Linux avec Node.js 22 ou plus.
+2. `npm ci --omit=dev`, puis lancement avec un gestionnaire de processus (systemd ou pm2) :
+   `NODE_ENV=production MONGODB_URI=… SECURE_COOKIES=true ALLOW_SIGNUP=false node server.js`
+3. Un reverse proxy **HTTPS** devant (Caddy ou Nginx + Let’s Encrypt).
 
 ## Tests
 
@@ -72,11 +93,15 @@ Le fichier `render.yaml` décrit le service. Sur [Render](https://render.com) : 
 npm test
 ```
 
+Les tests lancent une vraie base MongoDB temporaire (replica set à un nœud, transactions comprises).
+
 ## Structure
 
 ```
 server.js            point d’entrée
-src/db.js            schéma SQLite
+src/db.js            connexion MongoDB, index, transactions
+src/store.js         choix de la base (Atlas ou MongoDB local)
+src/local-mongo.js   MongoDB local pour le développement
 src/app.js           API REST (auth, clients, factures, paiements, échéances, exports)
 src/calc.js          calculs (totaux, statuts, échéances)
 src/auth.js          mots de passe (scrypt), sessions, limitation des tentatives
